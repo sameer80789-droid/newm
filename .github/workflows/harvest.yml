@@ -8,7 +8,6 @@ on:
         required: true
         default: 'SUBSCRIBE120'
   schedule:
-    # Ye roz raat 12 baje (UTC) chalega
     - cron: '0 0 * * *'
 
 jobs:
@@ -16,13 +15,12 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # Ye 10 parallel bots banayega (0-999, 1000-1999, etc.)
         chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: '3.10'
           
@@ -36,7 +34,7 @@ jobs:
           python harvest_chunk.py --code "$CODE" --start $START --end $END --out "part_$CHUNK_ID.json"
           
       - name: Upload Result
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: chunk-${{ matrix.chunk }}
           path: part_${{ matrix.chunk }}.json
@@ -45,10 +43,10 @@ jobs:
     needs: harvest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       
       - name: Download all chunks
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           path: chunks
           
@@ -71,4 +69,4 @@ jobs:
           git config --global user.email 'action@github.com'
           git add lookup.json
           git commit -m "Auto-harvested latest codes" || exit 0
-          git push
+          git push || exit 0
