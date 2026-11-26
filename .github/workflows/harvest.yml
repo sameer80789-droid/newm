@@ -1,0 +1,74 @@
+name: Auto Harvest
+
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: 'Gift Code to Harvest (e.g. NEW20)'
+        required: true
+        default: 'SUBSCRIBE120'
+  schedule:
+    # Ye roz raat 12 baje (UTC) chalega
+    - cron: '0 0 * * *'
+
+jobs:
+  harvest:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # Ye 10 parallel bots banayega (0-999, 1000-1999, etc.)
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+          
+      - name: Run Harvester
+        env:
+          CODE: ${{ github.event.inputs.code || 'NEW20' }}
+          CHUNK_ID: ${{ matrix.chunk }}
+        run: |
+          START=$((CHUNK_ID * 1000))
+          END=$((START + 999))
+          python harvest_chunk.py --code "$CODE" --start $START --end $END --out "part_$CHUNK_ID.json"
+          
+      - name: Upload Result
+        uses: actions/upload-artifact@v3
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: part_${{ matrix.chunk }}.json
+
+  combine:
+    needs: harvest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Download all chunks
+        uses: actions/download-artifact@v3
+        with:
+          path: chunks
+          
+      - name: Combine Lookup JSON
+        run: |
+          python -c "
+          import json, glob
+          master = {}
+          for file in glob.glob('chunks/**/part_*.json', recursive=True):
+              with open(file) as f:
+                  master.update(json.load(f))
+          with open('lookup.json', 'w') as f:
+              json.dump(master, f, indent=2)
+          print(f'Total prefixes harvested: {len(master)}')
+          "
+          
+      - name: Commit and Push
+        run: |
+          git config --global user.name 'GitHub Action Bot'
+          git config --global user.email 'action@github.com'
+          git add lookup.json
+          git commit -m "Auto-harvested latest codes" || exit 0
+          git push
